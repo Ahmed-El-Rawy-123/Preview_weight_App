@@ -61,19 +61,19 @@ jobs:
         run: node preview/checks/check-dist.mjs dist-preview
       - name: S-1…S-6 on the preview artifact (Chromium + WebKit)
         working-directory: app
-        env: { CI: '1', E2E_FIXTURE: '1', EXPECT: preview, DIST_DIR: ../dist-preview, OUT: ../evidence/S-preview }
+        env: { CI: '1', E2E_FIXTURE: '1', EXPECT: preview, DIST_DIR: ../dist-preview, OUT: '${{ github.workspace }}/evidence/S-preview' }
         run: npx playwright test -c preview-checks/playwright.config.ts
       - name: P-1 production flavour of the same SHA keeps production names
         working-directory: app
-        env: { CI: '1', E2E_FIXTURE: '1', EXPECT: production, DIST_DIR: ../dist-production, OUT: ../evidence/P-1 }
+        env: { CI: '1', E2E_FIXTURE: '1', EXPECT: production, DIST_DIR: ../dist-production, OUT: '${{ github.workspace }}/evidence/P-1' }
         run: npx playwright test -c preview-checks/playwright.config.ts
       - name: N-2 a build without PREVIEW must FAIL the preview checks
         working-directory: app
-        env: { CI: '1', E2E_FIXTURE: '1', EXPECT: preview, DIST_DIR: ../dist-production, OUT: ../evidence/N-2 }
+        env: { CI: '1', E2E_FIXTURE: '1', EXPECT: preview, DIST_DIR: ../dist-production, OUT: '${{ github.workspace }}/evidence/N-2' }
         run: if npx playwright test -c preview-checks/playwright.config.ts; then echo "N-2 FAILED (gate passed a wrong build)"; exit 1; else echo "N-2 PASSED (gate rejected it)"; fi
       - name: N-1 a preview build using the production DB name must FAIL the preview checks
         working-directory: app
-        env: { CI: '1', E2E_FIXTURE: '1', EXPECT: preview, DIST_DIR: ../dist-n1, OUT: ../evidence/N-1 }
+        env: { CI: '1', E2E_FIXTURE: '1', EXPECT: preview, DIST_DIR: ../dist-n1, OUT: '${{ github.workspace }}/evidence/N-1' }
         run: |
           sed -i "s/PREVIEW ? 'weight-preview' : 'weight'/PREVIEW ? 'weight' : 'weight'/" src/db/flavour.ts
           git diff --stat
@@ -81,6 +81,7 @@ jobs:
           if npx playwright test -c preview-checks/playwright.config.ts; then echo "N-1 FAILED (gate passed a wrong build)"; exit 1; else echo "N-1 PASSED (gate rejected it)"; fi
       - name: Provenance
         run: |
+          mkdir -p evidence
           cd dist-preview && find . -type f | LC_ALL=C sort | xargs sha256sum > ../evidence/preview-file-manifest.txt && cd ..
           printf '{"candidate":"%s","preview":"%s","run":"%s","attempt":"%s","builtAt":"%s"}\n' "${{ inputs.candidate_sha }}" "${{ inputs.preview_sha }}" "${{ github.run_id }}" "${{ github.run_attempt }}" "$(date -u +%FT%TZ)" > evidence/provenance.json
           cp composition.json evidence/
@@ -115,7 +116,7 @@ jobs:
         with: { node-version: 22, cache: npm, cache-dependency-path: app/package-lock.json }
       - name: S-1…S-6 against the HOSTED preview (Chromium + WebKit)
         working-directory: app
-        env: { CI: '1', E2E_FIXTURE: '1', EXPECT: preview, OUT: ../evidence/S-hosted, OWNER: '${{ github.repository_owner }}', REPO: '${{ github.event.repository.name }}' }
+        env: { CI: '1', E2E_FIXTURE: '1', EXPECT: preview, OUT: '${{ github.workspace }}/evidence/S-hosted', OWNER: '${{ github.repository_owner }}', REPO: '${{ github.event.repository.name }}' }
         run: |
           export TARGET="https://${OWNER,,}.github.io/${REPO}/"
           echo "hosted target: $TARGET"
