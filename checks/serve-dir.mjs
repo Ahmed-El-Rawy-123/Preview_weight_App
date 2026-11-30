@@ -15,5 +15,5 @@ createServer(async (req, res) => {
     if (!f.startsWith(ROOT) || !(await stat(f)).isFile()) throw new Error();
     res.writeHead(200, { 'Content-Type': TYPES[extname(f)] ?? 'application/octet-stream', 'Cache-Control': 'no-cache' });
     res.end(await readFile(f));
-  } catch { res.writeHead(404); res.end('Not found'); }
+  } catch { res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8' }); res.end('<!doctype html><title>404</title><p>Not found</p>'); }
 }).listen(PORT, () => console.log(`serving ${ROOT} at http://localhost:${PORT}${BASE}`));

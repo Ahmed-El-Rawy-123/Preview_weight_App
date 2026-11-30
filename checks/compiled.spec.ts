@@ -57,7 +57,7 @@ test.beforeAll(async ({ browser }) => {
   ctx = await browser.newContext({ serviceWorkers: 'allow' });
   page = await ctx.newPage();
   // ISO-1/ISO-4 (S-5): the other flavour's database already exists in this same origin, with a synthetic canary row
-  await page.goto(`${TARGET}manifest.webmanifest`);
+  await page.goto(`${TARGET}__blank__`);              // a same-origin HTML page (404) that runs no app code; WebKit downloads a .webmanifest instead of loading it
   if (process.env.NO_CANARY) return;                    // negative-build diagnostics only: shows which S-check catches the fault
   await plant(page, OTHER[0]);
   canaryBefore = await rawDump(page, OTHER[0]);
@@ -123,7 +123,7 @@ test('S-4 web app manifest', async () => {
 test('S-1b recovery path stays inside the flavour (newer database refused, nothing else created)', async ({ browser }) => {
   const c = await browser.newContext({ serviceWorkers: 'block' });
   const p = await c.newPage();
-  await p.goto(`${TARGET}manifest.webmanifest`);
+  await p.goto(`${TARGET}__blank__`);
   await p.evaluate((n) => new Promise<void>((res) => { const r = indexedDB.open(n, 99); r.onsuccess = () => { r.result.close(); res(); }; }), MINE[0]);
   await p.goto(`${TARGET}?e2e`);
   await expect(p.getByTestId('recovery-body')).toBeVisible({ timeout: 20_000 });
