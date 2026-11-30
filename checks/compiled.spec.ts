@@ -11,7 +11,7 @@ if (EXPECT !== 'preview' && EXPECT !== 'production') throw new Error('EXPECT mus
 const PV = EXPECT === 'preview';
 const MINE = PV ? ['weight-preview', 'weight-preview-snapshots'] : ['weight', 'weight-snapshots'];
 const OTHER = PV ? ['weight', 'weight-snapshots'] : ['weight-preview', 'weight-preview-snapshots'];
-const TARGET = process.env.TARGET ?? 'http://localhost:4190/weight-app/';
+const TARGET = process.env.TARGET ?? 'http://localhost:4280/weight-app/';
 const BLANK = `${TARGET}__blank__`; // same-origin HTML (404) page that runs no app code
 
 const dbNames = (page: Page) => page.evaluate(async () => (await indexedDB.databases()).map((d) => d.name).sort());

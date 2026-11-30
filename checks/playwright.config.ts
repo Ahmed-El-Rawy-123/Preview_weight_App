@@ -14,7 +14,7 @@ export default defineConfig({
   outputDir: `${process.env.OUT ?? 'preview-results'}/artifacts`,
   captureGitInfo: { commit: false, diff: false },  // no commit author/email in any evidence (privacy)
   use: { trace: 'retain-on-failure', acceptDownloads: true },
-  webServer: hosted ? undefined : { command: 'node preview-checks/serve-dir.mjs', url: 'http://localhost:4190/weight-app/', reuseExistingServer: false, timeout: 20_000, cwd: '..' },
+  webServer: hosted ? undefined : { command: 'node preview-checks/serve-dir.mjs', url: 'http://localhost:4280/weight-app/', reuseExistingServer: false, timeout: 20_000, cwd: '..' },
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'], ...chromium } },
     ...(process.env.CI || process.env.WEBKIT ? [{ name: 'webkit', use: { ...devices['iPhone 15'] } }] : []),

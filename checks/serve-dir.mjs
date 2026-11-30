@@ -3,7 +3,8 @@
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize, resolve } from 'node:path';
-const PORT = Number(process.env.PORT ?? 4190), BASE = '/weight-app/', ROOT = resolve(process.env.DIST_DIR ?? 'dist');
+// Port 4280: WebKit blocks 4190 (ManageSieve) as a restricted port, which made every WebKit navigation hang.
+const PORT = Number(process.env.PORT ?? 4280), BASE = '/weight-app/', ROOT = resolve(process.env.DIST_DIR ?? 'dist');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.svg': 'image/svg+xml' };
 createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', 'http://x');
