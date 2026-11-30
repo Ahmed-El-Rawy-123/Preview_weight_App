@@ -12,6 +12,10 @@ on:
       preview_sha:
         description: Reviewed preview composition commit = candidate + flavour patch (40 hex)
         required: true
+      deploy:
+        description: Deploy after all gates pass (needs Pages enabled and the owner's environment approval)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -84,10 +88,12 @@ jobs:
         if: always()
         with: { name: preview-evidence, path: evidence, retention-days: 30 }
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9
+        if: inputs.deploy
         with: { path: dist-preview, retention-days: 30 }
 
   deploy:
     needs: build-and-verify
+    if: inputs.deploy
     runs-on: ubuntu-latest
     permissions: { pages: write, id-token: write }
     environment: { name: github-pages, url: '${{ steps.d.outputs.page_url }}' }
@@ -97,6 +103,7 @@ jobs:
 
   hosted-checks:
     needs: deploy
+    if: inputs.deploy
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
