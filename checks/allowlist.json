@@ -1,0 +1,1 @@
+{ "files": ["preview-assets/icons/preview-apple-touch-icon.png", "preview-assets/icons/preview-favicon.svg", "preview-assets/icons/preview-icon-192.png", "preview-assets/icons/preview-icon-512.png", "preview-assets/icons/preview-icon-maskable-512.png", "src/db/flavour.ts", "src/db/schema.ts", "src/features/backup/backup.ts", "src/main.tsx", "vite.config.ts"] }

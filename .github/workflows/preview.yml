@@ -1,0 +1,120 @@
+# Weight P-0 candidate preview (PREVIEW-SETUP v2 §4, P-0 §2). Lives ONLY in the separate preview organization's repository.
+# Never runs on push. Builds an exact, reviewed composition of elrawy7/weight-app, verifies the compiled
+# artifact (fail-closed, Chromium + WebKit), and only then deploys it to this repository's own Pages origin.
+name: preview
+
+on:
+  workflow_dispatch:
+    inputs:
+      candidate_sha:
+        description: Approved Phase 3.1 candidate commit (40 hex)
+        required: true
+      preview_sha:
+        description: Reviewed preview composition commit = candidate + flavour patch (40 hex)
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: preview
+  cancel-in-progress: false
+
+jobs:
+  build-and-verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Validate inputs (full SHAs only)
+        env: { CAND: '${{ inputs.candidate_sha }}', PREV: '${{ inputs.preview_sha }}' }
+        run: |
+          [[ "$CAND" =~ ^[0-9a-f]{40}$ ]] || { echo "candidate_sha must be 40 hex"; exit 1; }
+          [[ "$PREV" =~ ^[0-9a-f]{40}$ ]] || { echo "preview_sha must be 40 hex"; exit 1; }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # this repo: checks only
+        with: { path: preview, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # the app at the exact preview SHA
+        with: { repository: elrawy7/weight-app, ref: '${{ inputs.preview_sha }}', path: app, fetch-depth: 0, persist-credentials: false }
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with: { node-version: 22, cache: npm, cache-dependency-path: app/package-lock.json }
+      - name: F-1 composition = candidate + allow-listed flavour files only
+        run: |
+          test "$(git -C app rev-parse HEAD)" = "${{ inputs.preview_sha }}"
+          node preview/checks/check-tree.mjs app "${{ inputs.candidate_sha }}" "${{ inputs.preview_sha }}" | tee composition.json
+      - name: Install and unit tests
+        working-directory: app
+        run: npm ci && npm run lint && npm run typecheck && npm test
+      - name: N-3 invalid flag value must fail the build
+        working-directory: app
+        run: if PREVIEW=yes npm run build; then echo "N-3 FAILED (build accepted PREVIEW=yes)"; exit 1; else echo "N-3 PASSED"; fi
+      - name: Build production flavour (for P-1 and N-2) and preview flavour
+        working-directory: app
+        run: |
+          npm run build && mv dist ../dist-production
+          PREVIEW=1 npm run build && mv dist ../dist-preview
+          cp -r ../preview/checks preview-checks
+          npx playwright install --with-deps chromium webkit
+      - name: D-1 no data files in the upload directory
+        run: node preview/checks/check-dist.mjs dist-preview
+      - name: S-1…S-6 on the preview artifact (Chromium + WebKit)
+        working-directory: app
+        env: { CI: '1', E2E_FIXTURE: '1', EXPECT: preview, DIST_DIR: ../dist-preview, OUT: ../evidence/S-preview }
+        run: npx playwright test -c preview-checks/playwright.config.ts
+      - name: P-1 production flavour of the same SHA keeps production names
+        working-directory: app
+        env: { CI: '1', E2E_FIXTURE: '1', EXPECT: production, DIST_DIR: ../dist-production, OUT: ../evidence/P-1 }
+        run: npx playwright test -c preview-checks/playwright.config.ts
+      - name: N-2 a build without PREVIEW must FAIL the preview checks
+        working-directory: app
+        env: { CI: '1', E2E_FIXTURE: '1', EXPECT: preview, DIST_DIR: ../dist-production, OUT: ../evidence/N-2 }
+        run: if npx playwright test -c preview-checks/playwright.config.ts; then echo "N-2 FAILED (gate passed a wrong build)"; exit 1; else echo "N-2 PASSED (gate rejected it)"; fi
+      - name: N-1 a preview build using the production DB name must FAIL the preview checks
+        working-directory: app
+        env: { CI: '1', E2E_FIXTURE: '1', EXPECT: preview, DIST_DIR: ../dist-n1, OUT: ../evidence/N-1 }
+        run: |
+          sed -i "s/PREVIEW ? 'weight-preview' : 'weight'/PREVIEW ? 'weight' : 'weight'/" src/db/flavour.ts
+          git diff --stat
+          PREVIEW=1 npm run build && mv dist ../dist-n1 && git checkout -- src/db/flavour.ts
+          if npx playwright test -c preview-checks/playwright.config.ts; then echo "N-1 FAILED (gate passed a wrong build)"; exit 1; else echo "N-1 PASSED (gate rejected it)"; fi
+      - name: Provenance
+        run: |
+          cd dist-preview && find . -type f | LC_ALL=C sort | xargs sha256sum > ../evidence/preview-file-manifest.txt && cd ..
+          printf '{"candidate":"%s","preview":"%s","run":"%s","attempt":"%s","builtAt":"%s"}\n' "${{ inputs.candidate_sha }}" "${{ inputs.preview_sha }}" "${{ github.run_id }}" "${{ github.run_attempt }}" "$(date -u +%FT%TZ)" > evidence/provenance.json
+          cp composition.json evidence/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with: { name: preview-evidence, path: evidence, retention-days: 30 }
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9
+        with: { path: dist-preview, retention-days: 30 }
+
+  deploy:
+    needs: build-and-verify
+    runs-on: ubuntu-latest
+    permissions: { pages: write, id-token: write }
+    environment: { name: github-pages, url: '${{ steps.d.outputs.page_url }}' }
+    steps:
+      - id: d
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346
+
+  hosted-checks:
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { path: preview, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { repository: elrawy7/weight-app, ref: '${{ inputs.preview_sha }}', path: app, persist-credentials: false }
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with: { node-version: 22, cache: npm, cache-dependency-path: app/package-lock.json }
+      - name: S-1…S-6 against the HOSTED preview (Chromium + WebKit)
+        working-directory: app
+        env: { CI: '1', E2E_FIXTURE: '1', EXPECT: preview, OUT: ../evidence/S-hosted, OWNER: '${{ github.repository_owner }}', REPO: '${{ github.event.repository.name }}' }
+        run: |
+          export TARGET="https://${OWNER,,}.github.io/${REPO}/"
+          echo "hosted target: $TARGET"
+          npm ci && cp -r ../preview/checks preview-checks && npx playwright install --with-deps chromium webkit
+          for i in 1 2 3 4 5 6; do curl -fsS "$TARGET" | grep -q 'Weight Preview' && break; sleep 20; done
+          npx playwright test -c preview-checks/playwright.config.ts
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with: { name: preview-hosted-evidence, path: evidence, retention-days: 30 }
